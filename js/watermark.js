@@ -117,20 +117,22 @@
     ctx.restore();
   }
 
-  /** 画打卡记录卡片（蓝条略扁、时间占比略大） */
+  /** 画打卡记录卡片（蓝条/时间区按模板比例） */
   function drawCard(ctx, left, top, logicalW, title, timeText) {
-    const padX = logicalW * 0.028;
-    const titlePadY = logicalW * 0.009;
-    const timePadY = logicalW * 0.014;
+    const padX = logicalW * 0.032;
+    const titlePadY = logicalW * 0.015;
+    const timePadY = logicalW * 0.013;
     const radius = logicalW * 0.012;
+    const titleFont = Math.round(logicalW * 0.025);
+    const timeFont = Math.round(logicalW * 0.055);
 
     ctx.save();
-    ctx.font = `600 ${Math.round(logicalW * 0.021)}px ${FONT_CJK}`;
+    ctx.font = `600 ${titleFont}px ${FONT_CJK}`;
     const tw = ctx.measureText(title).width;
-    const th = logicalW * 0.026;
-    ctx.font = `600 ${Math.round(logicalW * 0.066)}px ${FONT_TIME}`;
+    const th = logicalW * 0.036;
+    ctx.font = `600 ${timeFont}px ${FONT_TIME}`;
     const timeW = ctx.measureText(timeText).width;
-    const timeH = logicalW * 0.076;
+    const timeH = logicalW * 0.059;
 
     const cardW = Math.max(tw, timeW) + padX * 2;
     const titleH = th + titlePadY * 2;
@@ -155,13 +157,13 @@
     ctx.restore();
 
     ctx.fillStyle = "#fff";
-    ctx.font = `600 ${Math.round(logicalW * 0.021)}px ${FONT_CJK}`;
+    ctx.font = `600 ${titleFont}px ${FONT_CJK}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(title, left + cardW / 2, top + titleH / 2);
 
     ctx.fillStyle = TIME_COLOR;
-    ctx.font = `600 ${Math.round(logicalW * 0.066)}px ${FONT_TIME}`;
+    ctx.font = `600 ${timeFont}px ${FONT_TIME}`;
     ctx.fillText(timeText, left + cardW / 2, top + titleH + timeAreaH / 2);
     ctx.restore();
 
@@ -170,10 +172,10 @@
 
   /** 预估卡片高度（与 drawCard 参数一致） */
   function measureCardH(logicalW) {
-    const titlePadY = logicalW * 0.009;
-    const timePadY = logicalW * 0.014;
-    const th = logicalW * 0.026;
-    const timeH = logicalW * 0.076;
+    const titlePadY = logicalW * 0.015;
+    const timePadY = logicalW * 0.013;
+    const th = logicalW * 0.036;
+    const timeH = logicalW * 0.059;
     return th + titlePadY * 2 + timeH + timePadY * 2;
   }
 
@@ -192,18 +194,19 @@
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(image, 0, 0, W, H);
 
+    // 边距：对照标注红线（左≈75、右≈65、底≈123）
     const s = W / 1024;
-    const left = 26 * s;
-    const right = W - 26 * s;
-    const bottom = H - 30 * s;
+    const left = 75 * s;
+    const right = W - 65 * s;
+    const bottom = H - 123 * s;
     const logicalW = 1024 * s;
 
-    const gapCardToDate = 10 * s;
-    const gapDateLoc = 6 * s;
-    const gapLocToFoot = 10 * s;
-    const footFont = 15 * s;
-    const dateFont = 22 * s;
-    const brandFont = 18 * s;
+    const gapCardToDate = 40 * s;
+    const gapDateLoc = 10 * s;
+    const gapLocToFoot = 16 * s;
+    const footFont = 16 * s;
+    const dateFont = 25 * s;
+    const brandFont = 17 * s;
 
     const title = opts.title || "打卡记录";
     const timeText = opts.timeText || "12:00";
