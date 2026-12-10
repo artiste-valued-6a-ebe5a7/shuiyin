@@ -6,6 +6,35 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // #region agent log
+  /** 调试上报：本机 + 局域网 hostname（方便手机同 WiFi 测） */
+  function dbg(hypothesisId, location, message, data) {
+    const payload = JSON.stringify({
+      sessionId: "3fab28",
+      runId: "mobile-compat",
+      hypothesisId,
+      location,
+      message,
+      data: data || {},
+      timestamp: Date.now(),
+    });
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Debug-Session-Id": "3fab28",
+    };
+    const hosts = ["127.0.0.1"];
+    if (location.hostname && hosts.indexOf(location.hostname) < 0) {
+      hosts.push(location.hostname);
+    }
+    hosts.forEach((host) => {
+      fetch(
+        "http://" + host + ":7312/ingest/29cba35b-e0e6-45c8-b690-3cd1c9933bb7",
+        { method: "POST", headers, body: payload }
+      ).catch(() => {});
+    });
+  }
+  // #endregion
+
   const fileInput = $("fileInput");
   const dropzone = $("dropzone");
   const previewCanvas = $("previewCanvas");
@@ -55,37 +84,144 @@
     };
   }
 
-  /** 刷新预览 */
-  function refresh() {
+  /** 刷新预览（等字体就绪后再画，避免首帧落回系统粗体） */
+  async function refresh() {
     if (!sourceImage) return;
-    window.WM.render(previewCanvas, sourceImage, collectOpts());
-    previewCanvas.classList.add("show");
-    emptyState.style.display = "none";
-    btnExport.disabled = false;
-    btnClear.disabled = false;
+    try {
+      if (window.WM && window.WM.ensureFonts) {
+        await window.WM.ensureFonts(); // 高仿字体加载完再渲染
+      }
+      window.WM.render(previewCanvas, sourceImage, collectOpts());
+      previewCanvas.classList.add("show");
+      emptyState.style.display = "none";
+      btnExport.disabled = false;
+      btnClear.disabled = false;
+      // #region agent log
+      dbg("D", "app.js:refresh", "preview render ok", {
+        cw: previewCanvas.width,
+        ch: previewCanvas.height,
+        iw: sourceImage.naturalWidth || sourceImage.width,
+        ih: sourceImage.naturalHeight || sourceImage.height,
+      });
+      // #endregion
+    } catch (err) {
+      // #region agent log
+      dbg("D", "app.js:refresh", "preview render threw", {
+        err: String(err && err.message ? err.message : err),
+      });
+      // #endregion
+      throw err;
+    }
   }
 
-  /** 判断是否像图片（手机相册常返回空 MIME） */
+  /** 判断是否像图片（手机相册常空 MIME / 无扩展名） */
   function looksLikeImage(file) {
-    if (!file) return false;
+    if (!file || !file.size) return false;
     if (file.type && file.type.startsWith("image/")) return true;
-    return /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || "");
+    if (/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || "")) return true;
+    // 安卓 content 名可能无扩展名：有体积就尝试解码
+    if (!file.type) return true;
+    return false;
   }
 
-  /** 载入图片文件 */
-  function loadFile(file) {
-    if (!looksLikeImage(file)) {
+  /** 把大图缩到手机 Canvas 安全尺寸，返回 HTMLImageElement */
+  function bitmapToImage(source, maxSide) {
+    return new Promise((resolve, reject) => {
+      const w0 = source.naturalWidth || source.width;
+      const h0 = source.naturalHeight || source.height;
+      if (!w0 || !h0) {
+        reject(new Error("empty size"));
+        return;
+      }
+      let w = w0;
+      let h = h0;
+      const m = Math.max(w, h);
+      if (m > maxSide) {
+        const s = maxSide / m;
+        w = Math.round(w * s);
+        h = Math.round(h * s);
+      }
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(source, 0, 0, w, h);
+      const out = new Image();
+      out.onload = () => resolve(out);
+      out.onerror = () => reject(new Error("encode fail"));
+      out.src = c.toDataURL("image/jpeg", 0.92);
+    });
+  }
+
+  /** 载入图片文件（createImageBitmap 优先，兼容空 MIME） */
+  async function loadFile(file) {
+    const like = looksLikeImage(file);
+    // #region agent log
+    dbg("B", "app.js:loadFile", "loadFile enter", {
+      name: file && file.name,
+      type: file && file.type,
+      size: file && file.size,
+      like,
+    });
+    // #endregion
+    if (!like) {
       alert("请选择图片文件（相册里的照片即可）");
       return;
     }
+    const maxSide = 4096;
+    try {
+      if (typeof createImageBitmap === "function") {
+        const bmp = await createImageBitmap(file);
+        const img = await bitmapToImage(bmp, maxSide);
+        bmp.close && bmp.close();
+        // #region agent log
+        dbg("C", "app.js:loadFile", "bitmap path ok", {
+          w: img.naturalWidth,
+          h: img.naturalHeight,
+        });
+        // #endregion
+        sourceImage = img;
+        refresh();
+        return;
+      }
+    } catch (err) {
+      // #region agent log
+      dbg("C", "app.js:loadFile", "bitmap path fail → objectURL", {
+        err: String(err && err.message ? err.message : err),
+      });
+      // #endregion
+    }
     const url = URL.createObjectURL(file);
     const img = new Image();
-    img.onload = () => {
-      sourceImage = img;
-      URL.revokeObjectURL(url);
-      refresh();
+    img.onload = async () => {
+      try {
+        const scaled = await bitmapToImage(img, maxSide);
+        URL.revokeObjectURL(url);
+        // #region agent log
+        dbg("C", "app.js:loadFile", "image onload", {
+          w: scaled.naturalWidth,
+          h: scaled.naturalHeight,
+        });
+        // #endregion
+        sourceImage = scaled;
+        refresh();
+      } catch (err) {
+        URL.revokeObjectURL(url);
+        // #region agent log
+        dbg("C", "app.js:loadFile", "scale fail", {
+          err: String(err && err.message ? err.message : err),
+        });
+        // #endregion
+        alert("图片无法处理，请换一张再试。");
+      }
     };
     img.onerror = () => {
+      // #region agent log
+      dbg("C", "app.js:loadFile", "image onerror", {
+        name: file && file.name,
+        type: file && file.type,
+      });
+      // #endregion
       URL.revokeObjectURL(url);
       alert("图片无法读取。若是 HEIC，请先用系统相册转为 JPG 再试。");
     };
@@ -93,16 +229,27 @@
   }
 
   /** 导出 JPEG（手机端优先用分享/新开页，避免 download 无效） */
-  function exportImage() {
+  async function exportImage() {
     if (!sourceImage) return;
-    // 导出前再画一次，保证最新字段
-    refresh();
+    // 导出前等字体并再画一次，保证最新字段
+    await refresh();
     const name = `打卡记录_${($("timeInput").value || "now").replace(":", "")}.jpg`;
     const dataUrl = previewCanvas.toDataURL("image/jpeg", 0.95);
+    const hasShare = !!(navigator.share && navigator.canShare);
+    // #region agent log
+    dbg("E", "app.js:exportImage", "export start", {
+      hasShare,
+      dataUrlLen: dataUrl ? dataUrl.length : 0,
+      ua: navigator.userAgent.slice(0, 120),
+    });
+    // #endregion
     // 能分享就走系统分享（iOS/Android 更稳）
-    if (navigator.share && navigator.canShare) {
+    if (hasShare) {
       previewCanvas.toBlob(async (blob) => {
         if (!blob) {
+          // #region agent log
+          dbg("E", "app.js:exportImage", "toBlob null → openDataUrl", {});
+          // #endregion
           openDataUrl(dataUrl);
           return;
         }
@@ -110,10 +257,17 @@
         try {
           if (navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: name });
+            // #region agent log
+            dbg("E", "app.js:exportImage", "share ok", { size: blob.size });
+            // #endregion
             return;
           }
-        } catch (_) {
-          /* 用户取消则忽略 */
+        } catch (err) {
+          // #region agent log
+          dbg("E", "app.js:exportImage", "share failed/cancel", {
+            err: String(err && err.message ? err.message : err),
+          });
+          // #endregion
         }
         openDataUrl(dataUrl);
       }, "image/jpeg", 0.95);
@@ -123,6 +277,9 @@
     a.download = name;
     a.href = dataUrl;
     a.click();
+    // #region agent log
+    dbg("E", "app.js:exportImage", "anchor download clicked", { name });
+    // #endregion
   }
 
   /** 手机无法下载时新开预览，可长按保存 */
@@ -145,8 +302,24 @@
     }
   }
 
-  /** 现场拍摄一帧 */
-  async function captureCamera() {
+  /** 现场拍摄：优先系统相机 file+capture，失败再试 getUserMedia */
+  function captureCamera() {
+    const cameraInput = $("cameraInput");
+    // #region agent log
+    dbg("A", "app.js:captureCamera", "open system camera input", {
+      hasCameraInput: !!cameraInput,
+    });
+    // #endregion
+    if (cameraInput) {
+      cameraInput.value = "";
+      cameraInput.click();
+      return;
+    }
+    captureCameraStream();
+  }
+
+  /** getUserMedia 兜底（桌面或少数浏览器） */
+  async function captureCameraStream() {
     try {
       stopCamera();
       cameraStream = await navigator.mediaDevices.getUserMedia({
@@ -155,7 +328,6 @@
       });
       cameraVideo.srcObject = cameraStream;
       await cameraVideo.play();
-      // 稍等自动曝光
       await new Promise((r) => setTimeout(r, 400));
       const w = cameraVideo.videoWidth;
       const h = cameraVideo.videoHeight;
@@ -171,23 +343,65 @@
       };
       img.src = c.toDataURL("image/jpeg", 0.95);
     } catch (err) {
+      // #region agent log
+      dbg("A", "app.js:captureCameraStream", "getUserMedia fail", {
+        err: String(err && err.message ? err.message : err),
+      });
+      // #endregion
       alert("无法打开摄像头：请使用 https 或 localhost，并允许相机权限。\n也可改用「选择图片」。");
-      console.error(err);
     }
   }
 
   // ---- 事件绑定 ----
   // 不再对 hidden input 程序化 click（iOS 常无反应）；由覆盖层原生 file 触发
   const btnPick = $("btnPick");
-  btnPick.addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", () => {
-    const f = fileInput.files && fileInput.files[0];
+  // #region agent log
+  dbg("A", "app.js:bind", "dom ready check", {
+    hasFileInput: !!fileInput,
+    hasDropzone: !!dropzone,
+    hasBtnPick: !!btnPick,
+    accept: fileInput && fileInput.getAttribute("accept"),
+    inputClass: fileInput && fileInput.className,
+    ua: navigator.userAgent.slice(0, 140),
+    touch: "ontouchstart" in window,
+    w: window.innerWidth,
+    h: window.innerHeight,
+  });
+  // #endregion
+  btnPick.addEventListener("click", (e) => {
+    e.preventDefault();
+    // #region agent log
+    dbg("A", "app.js:btnPick", "btnPick click → fileInput.click", {});
+    // #endregion
+    fileInput.value = "";
+    fileInput.click();
+  });
+  fileInput.addEventListener("click", () => {
+    // #region agent log
+    dbg("A", "app.js:fileInput", "fileInput click/tap", {});
+    // #endregion
+  });
+  function onPickedFile(inputEl, tag) {
+    const f = inputEl.files && inputEl.files[0];
+    // #region agent log
+    dbg("B", "app.js:change", tag + " change", {
+      hasFile: !!f,
+      name: f && f.name,
+      type: f && f.type,
+      size: f && f.size,
+      count: inputEl.files ? inputEl.files.length : 0,
+    });
+    // #endregion
     if (f) {
       loadFile(f);
-      // 允许重复选同一张
-      fileInput.value = "";
+      inputEl.value = "";
     }
-  });
+  }
+  fileInput.addEventListener("change", () => onPickedFile(fileInput, "fileInput"));
+  const cameraInput = $("cameraInput");
+  if (cameraInput) {
+    cameraInput.addEventListener("change", () => onPickedFile(cameraInput, "cameraInput"));
+  }
 
   ["dragenter", "dragover"].forEach((ev) => {
     dropzone.addEventListener(ev, (e) => {
@@ -243,4 +457,9 @@
   // 默认填当前时间，地点给个示例可改
   fillNow();
   $("locInput").value = "宿州市埇桥区·夹沟农场";
+
+  // 启动即预加载高仿字体，减少首张预览闪回退字形
+  if (window.WM && window.WM.ensureFonts) {
+    window.WM.ensureFonts();
+  }
 })();

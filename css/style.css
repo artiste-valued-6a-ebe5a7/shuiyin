@@ -110,9 +110,20 @@ h2 {
   width: 100%;
   height: 100%;
   opacity: 0;
-  font-size: 0;
+  font-size: 16px; /* iOS 避免 zoom；仍透明 */
   cursor: pointer;
   z-index: 2;
+}
+/* 相机 input 视觉隐藏但仍可被程序触发（勿用 display:none，部分 WebView 会禁） */
+.sr-only-file {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  z-index: -1;
 }
 
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

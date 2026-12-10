@@ -2,8 +2,10 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#1a8fd4" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <title>打卡记录水印相机</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
@@ -23,18 +25,28 @@
     <!-- 左侧：导入与字段 -->
     <section class="panel">
       <h2>导入照片</h2>
-      <!-- 手机端：用透明 file 盖满区域，避免 hidden + 程序化 click 无反应 -->
+      <!-- 手机端：透明 file 盖满区域；相册与拍照分两个 input，兼容 iOS/安卓 -->
       <div class="dropzone" id="dropzone">
         <input
           type="file"
           id="fileInput"
           class="dropzone-input"
-          accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif"
+          accept="image/*"
           aria-label="选择图片"
         />
         <strong>点击选择图片</strong>
         <span>手机可从相册选择 · JPG / PNG / 照片</span>
       </div>
+      <!-- 系统相机：比 getUserMedia 更稳，iOS/安卓 WebView 也能用 -->
+      <input
+        type="file"
+        id="cameraInput"
+        class="sr-only-file"
+        accept="image/*"
+        capture="environment"
+        aria-hidden="true"
+        tabindex="-1"
+      />
       <div class="row-btns">
         <button type="button" class="btn ghost" id="btnPick">选择图片</button>
         <button type="button" class="btn ghost" id="btnCamera">现场拍摄</button>
