@@ -202,7 +202,7 @@
     const bottom = H - 75 * s;
     const logicalW = 1024 * s;
 
-    const gapCardToDate = 48 * s;
+    const gapCardToDate = 24 * s; // 卡到日期间距减半
     const gapDateLoc = 12 * s;
     const gapLocToFoot = 18 * s;
     const footFont = 18 * s;
