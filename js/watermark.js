@@ -24,30 +24,96 @@
     }
   }
 
+  /** 调试上报（与 app.js 同通道） */
+  // #region agent log
+  function dbgFont(hypothesisId, location, message, data) {
+    const payload = JSON.stringify({
+      sessionId: "690e7a",
+      runId: "ios-compat",
+      hypothesisId,
+      location,
+      message,
+      data: data || {},
+      timestamp: Date.now(),
+    });
+    ["127.0.0.1", "192.168.11.122", "192.168.3.8"].forEach((host) => {
+      fetch("http://" + host + ":7650/ingest/2364d6ee-f344-4c52-ae75-a7bbb7129567", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "690e7a",
+        },
+        body: payload,
+      }).catch(() => {});
+    });
+  }
+  // #endregion
+
   /** 注册并加载高仿字体；失败不抛，渲染时走系统回退 */
   function ensureFonts() {
     if (fontsReady) return Promise.resolve(true);
     if (fontsPromise) return fontsPromise;
     fontsPromise = (async () => {
+      // #region agent log
+      const t0 = Date.now();
+      dbgFont("A", "watermark.js:ensureFonts", "start", {
+        hasFontFace: typeof FontFace !== "undefined",
+        ua: (navigator.userAgent || "").slice(0, 120),
+      });
+      // #endregion
       if (typeof FontFace === "undefined" || !document.fonts) {
         fontsReady = true;
+        // #region agent log
+        dbgFont("A", "watermark.js:ensureFonts", "no FontFace API", {});
+        // #endregion
         return false;
       }
       const specs = [
         { family: "WM Bahnschrift", file: "bahnschrift_semi.ttf", weight: "600" },
         { family: "WM CJK Semi", file: "noto_sc_semibold.ttf", weight: "600" },
       ];
-      // 逐个加载，单个失败不影响其余
+      // 逐个加载；单字体超时则跳过，避免 iOS 长时间卡住
       for (const spec of specs) {
         try {
-          const face = new FontFace(spec.family, `url(${fontUrl(spec.file)})`, {
+          const url = fontUrl(spec.file);
+          // #region agent log
+          dbgFont("A", "watermark.js:ensureFonts", "face load start", {
+            family: spec.family,
+            url: url,
+          });
+          // #endregion
+          const face = new FontFace(spec.family, `url(${url})`, {
             weight: spec.weight,
             style: "normal",
           });
-          await face.load();
-          document.fonts.add(face);
+          const loaded = await Promise.race([
+            face.load().then(() => "ok"),
+            new Promise((r) => setTimeout(() => r("timeout"), 3000)),
+          ]);
+          if (loaded === "ok") {
+            document.fonts.add(face);
+            // #region agent log
+            dbgFont("A", "watermark.js:ensureFonts", "face load ok", {
+              family: spec.family,
+              ms: Date.now() - t0,
+            });
+            // #endregion
+          } else {
+            // #region agent log
+            dbgFont("A", "watermark.js:ensureFonts", "face load timeout", {
+              family: spec.family,
+              ms: Date.now() - t0,
+            });
+            // #endregion
+          }
         } catch (e) {
-          // 无字体文件或 file:// 受限时静默回退
+          // #region agent log
+          dbgFont("A", "watermark.js:ensureFonts", "face load fail", {
+            family: spec.family,
+            err: String(e && e.message ? e.message : e),
+            ms: Date.now() - t0,
+          });
+          // #endregion
         }
       }
       try {
@@ -56,6 +122,9 @@
         /* ignore */
       }
       fontsReady = true;
+      // #region agent log
+      dbgFont("A", "watermark.js:ensureFonts", "all done", { ms: Date.now() - t0 });
+      // #endregion
       return true;
     })();
     return fontsPromise;

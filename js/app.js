@@ -7,11 +7,11 @@
   const $ = (id) => document.getElementById(id);
 
   // #region agent log
-  /** 调试上报：本机 + 局域网 hostname（方便手机同 WiFi 测） */
+  /** 调试上报：本机 + 局域网 IP（手机同 WiFi 打开本地服务时可到达） */
   function dbg(hypothesisId, location, message, data) {
     const payload = JSON.stringify({
-      sessionId: "3fab28",
-      runId: "mobile-compat",
+      sessionId: "690e7a",
+      runId: "ios-compat",
       hypothesisId,
       location,
       message,
@@ -20,15 +20,15 @@
     });
     const headers = {
       "Content-Type": "application/json",
-      "X-Debug-Session-Id": "3fab28",
+      "X-Debug-Session-Id": "690e7a",
     };
-    const hosts = ["127.0.0.1"];
+    const hosts = ["127.0.0.1", "192.168.11.122", "192.168.3.8"];
     if (location.hostname && hosts.indexOf(location.hostname) < 0) {
       hosts.push(location.hostname);
     }
     hosts.forEach((host) => {
       fetch(
-        "http://" + host + ":7312/ingest/29cba35b-e0e6-45c8-b690-3cd1c9933bb7",
+        "http://" + host + ":7650/ingest/2364d6ee-f344-4c52-ae75-a7bbb7129567",
         { method: "POST", headers, body: payload }
       ).catch(() => {});
     });
@@ -84,13 +84,18 @@
     };
   }
 
-  /** 刷新预览（等字体就绪后再画，避免首帧落回系统粗体） */
+  /** 刷新预览：先立刻绘制（系统字体），字体就绪后再静默重绘（避免 iOS 卡死） */
   async function refresh() {
     if (!sourceImage) return;
+    // #region agent log
+    const t0 = Date.now();
+    dbg("A", "app.js:refresh", "refresh enter", {
+      hasEnsure: !!(window.WM && window.WM.ensureFonts),
+      iw: sourceImage.naturalWidth || sourceImage.width,
+    });
+    // #endregion
     try {
-      if (window.WM && window.WM.ensureFonts) {
-        await window.WM.ensureFonts(); // 高仿字体加载完再渲染
-      }
+      // 先画一帧，不阻塞选图预览（iOS 上 FontFace 可达数十秒）
       window.WM.render(previewCanvas, sourceImage, collectOpts());
       previewCanvas.classList.add("show");
       emptyState.style.display = "none";
@@ -98,15 +103,32 @@
       btnClear.disabled = false;
       // #region agent log
       dbg("D", "app.js:refresh", "preview render ok", {
+        ms: Date.now() - t0,
         cw: previewCanvas.width,
         ch: previewCanvas.height,
         iw: sourceImage.naturalWidth || sourceImage.width,
         ih: sourceImage.naturalHeight || sourceImage.height,
+        phase: "immediate",
       });
       // #endregion
+      if (window.WM && window.WM.ensureFonts) {
+        // #region agent log
+        dbg("A", "app.js:refresh", "ensureFonts background start", {});
+        // #endregion
+        window.WM.ensureFonts().then(() => {
+          if (!sourceImage) return;
+          window.WM.render(previewCanvas, sourceImage, collectOpts());
+          // #region agent log
+          dbg("A", "app.js:refresh", "ensureFonts background redraw", {
+            ms: Date.now() - t0,
+          });
+          // #endregion
+        });
+      }
     } catch (err) {
       // #region agent log
       dbg("D", "app.js:refresh", "preview render threw", {
+        ms: Date.now() - t0,
         err: String(err && err.message ? err.message : err),
       });
       // #endregion
@@ -231,8 +253,23 @@
   /** 导出 JPEG（手机端优先用分享/新开页，避免 download 无效） */
   async function exportImage() {
     if (!sourceImage) return;
-    // 导出前等字体并再画一次，保证最新字段
-    await refresh();
+    // 导出前尽量等字体（带超时），再画一帧
+    // #region agent log
+    const tExp = Date.now();
+    dbg("E", "app.js:exportImage", "export fonts wait start", {});
+    // #endregion
+    if (window.WM && window.WM.ensureFonts) {
+      await Promise.race([
+        window.WM.ensureFonts(),
+        new Promise((r) => setTimeout(r, 2500)),
+      ]);
+    }
+    window.WM.render(previewCanvas, sourceImage, collectOpts());
+    // #region agent log
+    dbg("E", "app.js:exportImage", "export fonts wait done", {
+      ms: Date.now() - tExp,
+    });
+    // #endregion
     const name = `打卡记录_${($("timeInput").value || "now").replace(":", "")}.jpg`;
     const dataUrl = previewCanvas.toDataURL("image/jpeg", 0.95);
     const hasShare = !!(navigator.share && navigator.canShare);
@@ -384,12 +421,13 @@
   function onPickedFile(inputEl, tag) {
     const f = inputEl.files && inputEl.files[0];
     // #region agent log
-    dbg("B", "app.js:change", tag + " change", {
+    dbg("C", "app.js:change", tag + " change", {
       hasFile: !!f,
       name: f && f.name,
       type: f && f.type,
       size: f && f.size,
       count: inputEl.files ? inputEl.files.length : 0,
+      isiOS: /iPhone|iPad|iPod/i.test(navigator.userAgent || ""),
     });
     // #endregion
     if (f) {
