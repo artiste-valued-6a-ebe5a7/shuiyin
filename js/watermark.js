@@ -194,19 +194,19 @@
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(image, 0, 0, W, H);
 
-    // 边距：对照标注红线（左≈75、右≈65、底≈123）
+    // 边距/字号：对照红框模板（卡下文字与右下角标加大）
     const s = W / 1024;
     const left = 75 * s;
     const right = W - 65 * s;
-    const bottom = H - 123 * s;
+    const bottom = H - 100 * s;
     const logicalW = 1024 * s;
 
-    const gapCardToDate = 40 * s;
-    const gapDateLoc = 10 * s;
-    const gapLocToFoot = 16 * s;
-    const footFont = 16 * s;
-    const dateFont = 25 * s;
-    const brandFont = 17 * s;
+    const gapCardToDate = 48 * s;
+    const gapDateLoc = 12 * s;
+    const gapLocToFoot = 18 * s;
+    const footFont = 18 * s;
+    const dateFont = 30 * s;
+    const brandFont = 24 * s;
 
     const title = opts.title || "打卡记录";
     const timeText = opts.timeText || "12:00";
