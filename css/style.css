@@ -79,6 +79,7 @@ h2 {
 .panel h2:first-child { margin-top: 0; }
 
 .dropzone {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -92,15 +93,30 @@ h2 {
   transition: border-color 0.15s, background 0.15s;
   text-align: center;
   padding: 16px;
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 .dropzone:hover, .dropzone.dragover {
   border-color: var(--blue);
   background: #eaf6fd;
 }
-.dropzone strong { font-size: 15px; }
-.dropzone span { color: var(--muted); font-size: 12px; }
+.dropzone strong { font-size: 15px; pointer-events: none; }
+.dropzone span { color: var(--muted); font-size: 12px; pointer-events: none; }
+/* 透明覆盖：手机点按直接命中原生 file，兼容 iOS/Android */
+.dropzone-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 0;
+  cursor: pointer;
+  z-index: 2;
+}
 
-.row-btns { display: flex; gap: 8px; margin-top: 10px; }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.row-btns .btn { flex: 1 1 auto; min-width: 88px; }
 .btn {
   border: 0;
   border-radius: 10px;

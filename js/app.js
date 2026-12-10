@@ -65,9 +65,19 @@
     btnClear.disabled = false;
   }
 
+  /** 判断是否像图片（手机相册常返回空 MIME） */
+  function looksLikeImage(file) {
+    if (!file) return false;
+    if (file.type && file.type.startsWith("image/")) return true;
+    return /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || "");
+  }
+
   /** 载入图片文件 */
   function loadFile(file) {
-    if (!file || !file.type.startsWith("image/")) return;
+    if (!looksLikeImage(file)) {
+      alert("请选择图片文件（相册里的照片即可）");
+      return;
+    }
     const url = URL.createObjectURL(file);
     const img = new Image();
     img.onload = () => {
@@ -75,19 +85,56 @@
       URL.revokeObjectURL(url);
       refresh();
     };
-    img.onerror = () => URL.revokeObjectURL(url);
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      alert("图片无法读取。若是 HEIC，请先用系统相册转为 JPG 再试。");
+    };
     img.src = url;
   }
 
-  /** 导出 JPEG */
+  /** 导出 JPEG（手机端优先用分享/新开页，避免 download 无效） */
   function exportImage() {
     if (!sourceImage) return;
     // 导出前再画一次，保证最新字段
     refresh();
+    const name = `打卡记录_${($("timeInput").value || "now").replace(":", "")}.jpg`;
+    const dataUrl = previewCanvas.toDataURL("image/jpeg", 0.95);
+    // 能分享就走系统分享（iOS/Android 更稳）
+    if (navigator.share && navigator.canShare) {
+      previewCanvas.toBlob(async (blob) => {
+        if (!blob) {
+          openDataUrl(dataUrl);
+          return;
+        }
+        const file = new File([blob], name, { type: "image/jpeg" });
+        try {
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: name });
+            return;
+          }
+        } catch (_) {
+          /* 用户取消则忽略 */
+        }
+        openDataUrl(dataUrl);
+      }, "image/jpeg", 0.95);
+      return;
+    }
     const a = document.createElement("a");
-    a.download = `打卡记录_${($("timeInput").value || "now").replace(":", "")}.jpg`;
-    a.href = previewCanvas.toDataURL("image/jpeg", 0.95);
+    a.download = name;
+    a.href = dataUrl;
     a.click();
+  }
+
+  /** 手机无法下载时新开预览，可长按保存 */
+  function openDataUrl(dataUrl) {
+    const w = window.open("");
+    if (w) {
+      w.document.write(
+        `<!doctype html><title>长按图片保存</title><p style="font-family:sans-serif;text-align:center">长按图片 → 存储到相册</p><img src="${dataUrl}" style="max-width:100%">`
+      );
+    } else {
+      alert("请允许弹窗，或长按下方预览图保存到相册。");
+    }
   }
 
   /** 停止摄像头 */
@@ -130,10 +177,16 @@
   }
 
   // ---- 事件绑定 ----
-  dropzone.addEventListener("click", () => fileInput.click());
+  // 不再对 hidden input 程序化 click（iOS 常无反应）；由覆盖层原生 file 触发
+  const btnPick = $("btnPick");
+  btnPick.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", () => {
     const f = fileInput.files && fileInput.files[0];
-    if (f) loadFile(f);
+    if (f) {
+      loadFile(f);
+      // 允许重复选同一张
+      fileInput.value = "";
+    }
   });
 
   ["dragenter", "dragover"].forEach((ev) => {

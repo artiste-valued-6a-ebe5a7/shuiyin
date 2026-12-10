@@ -23,14 +23,22 @@
     <!-- 左侧：导入与字段 -->
     <section class="panel">
       <h2>导入照片</h2>
-      <label class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" hidden />
+      <!-- 手机端：用透明 file 盖满区域，避免 hidden + 程序化 click 无反应 -->
+      <div class="dropzone" id="dropzone">
+        <input
+          type="file"
+          id="fileInput"
+          class="dropzone-input"
+          accept="image/*,.jpg,.jpeg,.png,.webp,.heic,.heif"
+          aria-label="选择图片"
+        />
         <strong>点击选择图片</strong>
-        <span>或拖拽到此处 · JPG / PNG / WebP</span>
-      </label>
+        <span>手机可从相册选择 · JPG / PNG / 照片</span>
+      </div>
       <div class="row-btns">
+        <button type="button" class="btn ghost" id="btnPick">选择图片</button>
         <button type="button" class="btn ghost" id="btnCamera">现场拍摄</button>
-        <button type="button" class="btn ghost" id="btnClear" disabled>清除图片</button>
+        <button type="button" class="btn ghost" id="btnClear" disabled>清除</button>
       </div>
 
       <h2>水印内容</h2>
