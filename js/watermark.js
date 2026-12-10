@@ -24,65 +24,22 @@
     }
   }
 
-  /** 调试上报（与 app.js 同通道） */
-  // #region agent log
-  function dbgFont(hypothesisId, location, message, data) {
-    const payload = JSON.stringify({
-      sessionId: "690e7a",
-      runId: "ios-compat",
-      hypothesisId,
-      location,
-      message,
-      data: data || {},
-      timestamp: Date.now(),
-    });
-    ["127.0.0.1", "192.168.11.122", "192.168.3.8"].forEach((host) => {
-      fetch("http://" + host + ":7650/ingest/2364d6ee-f344-4c52-ae75-a7bbb7129567", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Debug-Session-Id": "690e7a",
-        },
-        body: payload,
-      }).catch(() => {});
-    });
-  }
-  // #endregion
-
-  /** 注册并加载高仿字体；失败不抛，渲染时走系统回退 */
+  /** 注册并加载高仿字体；单字体超时跳过，避免 iOS 长时间卡住 */
   function ensureFonts() {
     if (fontsReady) return Promise.resolve(true);
     if (fontsPromise) return fontsPromise;
     fontsPromise = (async () => {
-      // #region agent log
-      const t0 = Date.now();
-      dbgFont("A", "watermark.js:ensureFonts", "start", {
-        hasFontFace: typeof FontFace !== "undefined",
-        ua: (navigator.userAgent || "").slice(0, 120),
-      });
-      // #endregion
       if (typeof FontFace === "undefined" || !document.fonts) {
         fontsReady = true;
-        // #region agent log
-        dbgFont("A", "watermark.js:ensureFonts", "no FontFace API", {});
-        // #endregion
         return false;
       }
       const specs = [
         { family: "WM Bahnschrift", file: "bahnschrift_semi.ttf", weight: "600" },
         { family: "WM CJK Semi", file: "noto_sc_semibold.ttf", weight: "600" },
       ];
-      // 逐个加载；单字体超时则跳过，避免 iOS 长时间卡住
       for (const spec of specs) {
         try {
-          const url = fontUrl(spec.file);
-          // #region agent log
-          dbgFont("A", "watermark.js:ensureFonts", "face load start", {
-            family: spec.family,
-            url: url,
-          });
-          // #endregion
-          const face = new FontFace(spec.family, `url(${url})`, {
+          const face = new FontFace(spec.family, `url(${fontUrl(spec.file)})`, {
             weight: spec.weight,
             style: "normal",
           });
@@ -92,28 +49,9 @@
           ]);
           if (loaded === "ok") {
             document.fonts.add(face);
-            // #region agent log
-            dbgFont("A", "watermark.js:ensureFonts", "face load ok", {
-              family: spec.family,
-              ms: Date.now() - t0,
-            });
-            // #endregion
-          } else {
-            // #region agent log
-            dbgFont("A", "watermark.js:ensureFonts", "face load timeout", {
-              family: spec.family,
-              ms: Date.now() - t0,
-            });
-            // #endregion
           }
         } catch (e) {
-          // #region agent log
-          dbgFont("A", "watermark.js:ensureFonts", "face load fail", {
-            family: spec.family,
-            err: String(e && e.message ? e.message : e),
-            ms: Date.now() - t0,
-          });
-          // #endregion
+          // 无字体文件或加载失败时静默回退
         }
       }
       try {
@@ -122,9 +60,6 @@
         /* ignore */
       }
       fontsReady = true;
-      // #region agent log
-      dbgFont("A", "watermark.js:ensureFonts", "all done", { ms: Date.now() - t0 });
-      // #endregion
       return true;
     })();
     return fontsPromise;
@@ -175,7 +110,6 @@
     ctx.stroke();
     ctx.shadowBlur = size * 0.08;
     ctx.fillStyle = "rgba(255,255,255,0.95)";
-    // 证字用半粗 CJK
     ctx.font = `600 ${Math.round(size * 0.48)}px ${FONT_CJK}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -259,13 +193,11 @@
     ctx.drawImage(image, 0, 0, W, H);
 
     const s = W / 1024;
-    // 页边：略收一点，贴近模板
     const left = 26 * s;
     const right = W - 26 * s;
     const bottom = H - 30 * s;
     const logicalW = 1024 * s;
 
-    // 间距 / 字号常量（对照模板）
     const gapCardToDate = 10 * s;
     const gapDateLoc = 6 * s;
     const gapLocToFoot = 10 * s;
@@ -278,12 +210,10 @@
     const cardH = measureCardH(logicalW);
 
     let y = bottom;
-    let footMidY = bottom; // 右下角标与证行同高
+    let footMidY = bottom;
 
-    // 证 + 脚注（先算 midY，角标复用）
     if (opts.showFoot !== false && opts.footer) {
       const fontPx = Math.round(footFont);
-      // 脚注更细：用 500 语义 + 略低透明度
       ctx.font = `500 ${fontPx}px ${FONT_CJK}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
@@ -295,7 +225,6 @@
       const rowH = Math.max(icon, textH);
       y -= rowH;
       footMidY = y + rowH / 2;
-      // 证圈左缘对齐 left
       drawZheng(ctx, left + icon / 2, footMidY, icon);
       strokeText(
         ctx,
@@ -309,7 +238,6 @@
       y -= gapLocToFoot;
     }
 
-    // 右下角标：与证行同高、字更小更淡
     if (opts.showBrand !== false && opts.brand) {
       ctx.font = `500 ${Math.round(brandFont)}px ${FONT_CJK}`;
       ctx.textAlign = "right";
@@ -325,7 +253,6 @@
       );
     }
 
-    // 地点 / 日期（自下而上：先地点后日期 → 日期在上）
     const lines = [];
     if (opts.showLoc !== false && opts.location) lines.push(opts.location);
     if (opts.showDate !== false && opts.dateText) lines.push(opts.dateText);
@@ -349,7 +276,6 @@
       }
     }
 
-    // 打卡卡片
     if (opts.showCard !== false) {
       y -= gapCardToDate + cardH;
       drawCard(ctx, left, y, logicalW, title, timeText);

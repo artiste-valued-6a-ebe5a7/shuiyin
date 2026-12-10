@@ -6,35 +6,6 @@
 
   const $ = (id) => document.getElementById(id);
 
-  // #region agent log
-  /** 调试上报：本机 + 局域网 IP（手机同 WiFi 打开本地服务时可到达） */
-  function dbg(hypothesisId, location, message, data) {
-    const payload = JSON.stringify({
-      sessionId: "690e7a",
-      runId: "ios-compat",
-      hypothesisId,
-      location,
-      message,
-      data: data || {},
-      timestamp: Date.now(),
-    });
-    const headers = {
-      "Content-Type": "application/json",
-      "X-Debug-Session-Id": "690e7a",
-    };
-    const hosts = ["127.0.0.1", "192.168.11.122", "192.168.3.8"];
-    if (location.hostname && hosts.indexOf(location.hostname) < 0) {
-      hosts.push(location.hostname);
-    }
-    hosts.forEach((host) => {
-      fetch(
-        "http://" + host + ":7650/ingest/2364d6ee-f344-4c52-ae75-a7bbb7129567",
-        { method: "POST", headers, body: payload }
-      ).catch(() => {});
-    });
-  }
-  // #endregion
-
   const fileInput = $("fileInput");
   const dropzone = $("dropzone");
   const previewCanvas = $("previewCanvas");
@@ -84,55 +55,19 @@
     };
   }
 
-  /** 刷新预览：先立刻绘制（系统字体），字体就绪后再静默重绘（避免 iOS 卡死） */
-  async function refresh() {
+  /** 刷新预览：先立刻绘制，字体就绪后再静默重绘（避免 iOS 卡死） */
+  function refresh() {
     if (!sourceImage) return;
-    // #region agent log
-    const t0 = Date.now();
-    dbg("A", "app.js:refresh", "refresh enter", {
-      hasEnsure: !!(window.WM && window.WM.ensureFonts),
-      iw: sourceImage.naturalWidth || sourceImage.width,
-    });
-    // #endregion
-    try {
-      // 先画一帧，不阻塞选图预览（iOS 上 FontFace 可达数十秒）
-      window.WM.render(previewCanvas, sourceImage, collectOpts());
-      previewCanvas.classList.add("show");
-      emptyState.style.display = "none";
-      btnExport.disabled = false;
-      btnClear.disabled = false;
-      // #region agent log
-      dbg("D", "app.js:refresh", "preview render ok", {
-        ms: Date.now() - t0,
-        cw: previewCanvas.width,
-        ch: previewCanvas.height,
-        iw: sourceImage.naturalWidth || sourceImage.width,
-        ih: sourceImage.naturalHeight || sourceImage.height,
-        phase: "immediate",
+    window.WM.render(previewCanvas, sourceImage, collectOpts());
+    previewCanvas.classList.add("show");
+    emptyState.style.display = "none";
+    btnExport.disabled = false;
+    btnClear.disabled = false;
+    if (window.WM && window.WM.ensureFonts) {
+      window.WM.ensureFonts().then(() => {
+        if (!sourceImage) return;
+        window.WM.render(previewCanvas, sourceImage, collectOpts());
       });
-      // #endregion
-      if (window.WM && window.WM.ensureFonts) {
-        // #region agent log
-        dbg("A", "app.js:refresh", "ensureFonts background start", {});
-        // #endregion
-        window.WM.ensureFonts().then(() => {
-          if (!sourceImage) return;
-          window.WM.render(previewCanvas, sourceImage, collectOpts());
-          // #region agent log
-          dbg("A", "app.js:refresh", "ensureFonts background redraw", {
-            ms: Date.now() - t0,
-          });
-          // #endregion
-        });
-      }
-    } catch (err) {
-      // #region agent log
-      dbg("D", "app.js:refresh", "preview render threw", {
-        ms: Date.now() - t0,
-        err: String(err && err.message ? err.message : err),
-      });
-      // #endregion
-      throw err;
     }
   }
 
@@ -141,7 +76,6 @@
     if (!file || !file.size) return false;
     if (file.type && file.type.startsWith("image/")) return true;
     if (/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(file.name || "")) return true;
-    // 安卓 content 名可能无扩展名：有体积就尝试解码
     if (!file.type) return true;
     return false;
   }
@@ -177,16 +111,7 @@
 
   /** 载入图片文件（createImageBitmap 优先，兼容空 MIME） */
   async function loadFile(file) {
-    const like = looksLikeImage(file);
-    // #region agent log
-    dbg("B", "app.js:loadFile", "loadFile enter", {
-      name: file && file.name,
-      type: file && file.type,
-      size: file && file.size,
-      like,
-    });
-    // #endregion
-    if (!like) {
+    if (!looksLikeImage(file)) {
       alert("请选择图片文件（相册里的照片即可）");
       return;
     }
@@ -196,22 +121,12 @@
         const bmp = await createImageBitmap(file);
         const img = await bitmapToImage(bmp, maxSide);
         bmp.close && bmp.close();
-        // #region agent log
-        dbg("C", "app.js:loadFile", "bitmap path ok", {
-          w: img.naturalWidth,
-          h: img.naturalHeight,
-        });
-        // #endregion
         sourceImage = img;
         refresh();
         return;
       }
     } catch (err) {
-      // #region agent log
-      dbg("C", "app.js:loadFile", "bitmap path fail → objectURL", {
-        err: String(err && err.message ? err.message : err),
-      });
-      // #endregion
+      // 回退 objectURL
     }
     const url = URL.createObjectURL(file);
     const img = new Image();
@@ -219,31 +134,14 @@
       try {
         const scaled = await bitmapToImage(img, maxSide);
         URL.revokeObjectURL(url);
-        // #region agent log
-        dbg("C", "app.js:loadFile", "image onload", {
-          w: scaled.naturalWidth,
-          h: scaled.naturalHeight,
-        });
-        // #endregion
         sourceImage = scaled;
         refresh();
       } catch (err) {
         URL.revokeObjectURL(url);
-        // #region agent log
-        dbg("C", "app.js:loadFile", "scale fail", {
-          err: String(err && err.message ? err.message : err),
-        });
-        // #endregion
         alert("图片无法处理，请换一张再试。");
       }
     };
     img.onerror = () => {
-      // #region agent log
-      dbg("C", "app.js:loadFile", "image onerror", {
-        name: file && file.name,
-        type: file && file.type,
-      });
-      // #endregion
       URL.revokeObjectURL(url);
       alert("图片无法读取。若是 HEIC，请先用系统相册转为 JPG 再试。");
     };
@@ -254,10 +152,6 @@
   async function exportImage() {
     if (!sourceImage) return;
     // 导出前尽量等字体（带超时），再画一帧
-    // #region agent log
-    const tExp = Date.now();
-    dbg("E", "app.js:exportImage", "export fonts wait start", {});
-    // #endregion
     if (window.WM && window.WM.ensureFonts) {
       await Promise.race([
         window.WM.ensureFonts(),
@@ -265,28 +159,12 @@
       ]);
     }
     window.WM.render(previewCanvas, sourceImage, collectOpts());
-    // #region agent log
-    dbg("E", "app.js:exportImage", "export fonts wait done", {
-      ms: Date.now() - tExp,
-    });
-    // #endregion
     const name = `打卡记录_${($("timeInput").value || "now").replace(":", "")}.jpg`;
     const dataUrl = previewCanvas.toDataURL("image/jpeg", 0.95);
     const hasShare = !!(navigator.share && navigator.canShare);
-    // #region agent log
-    dbg("E", "app.js:exportImage", "export start", {
-      hasShare,
-      dataUrlLen: dataUrl ? dataUrl.length : 0,
-      ua: navigator.userAgent.slice(0, 120),
-    });
-    // #endregion
-    // 能分享就走系统分享（iOS/Android 更稳）
     if (hasShare) {
       previewCanvas.toBlob(async (blob) => {
         if (!blob) {
-          // #region agent log
-          dbg("E", "app.js:exportImage", "toBlob null → openDataUrl", {});
-          // #endregion
           openDataUrl(dataUrl);
           return;
         }
@@ -294,17 +172,10 @@
         try {
           if (navigator.canShare({ files: [file] })) {
             await navigator.share({ files: [file], title: name });
-            // #region agent log
-            dbg("E", "app.js:exportImage", "share ok", { size: blob.size });
-            // #endregion
             return;
           }
         } catch (err) {
-          // #region agent log
-          dbg("E", "app.js:exportImage", "share failed/cancel", {
-            err: String(err && err.message ? err.message : err),
-          });
-          // #endregion
+          // 用户取消或分享失败 → 长按保存
         }
         openDataUrl(dataUrl);
       }, "image/jpeg", 0.95);
@@ -314,9 +185,6 @@
     a.download = name;
     a.href = dataUrl;
     a.click();
-    // #region agent log
-    dbg("E", "app.js:exportImage", "anchor download clicked", { name });
-    // #endregion
   }
 
   /** 手机无法下载时新开预览，可长按保存 */
@@ -342,11 +210,6 @@
   /** 现场拍摄：优先系统相机 file+capture，失败再试 getUserMedia */
   function captureCamera() {
     const cameraInput = $("cameraInput");
-    // #region agent log
-    dbg("A", "app.js:captureCamera", "open system camera input", {
-      hasCameraInput: !!cameraInput,
-    });
-    // #endregion
     if (cameraInput) {
       cameraInput.value = "";
       cameraInput.click();
@@ -380,65 +243,27 @@
       };
       img.src = c.toDataURL("image/jpeg", 0.95);
     } catch (err) {
-      // #region agent log
-      dbg("A", "app.js:captureCameraStream", "getUserMedia fail", {
-        err: String(err && err.message ? err.message : err),
-      });
-      // #endregion
       alert("无法打开摄像头：请使用 https 或 localhost，并允许相机权限。\n也可改用「选择图片」。");
     }
   }
 
-  // ---- 事件绑定 ----
-  // 不再对 hidden input 程序化 click（iOS 常无反应）；由覆盖层原生 file 触发
   const btnPick = $("btnPick");
-  // #region agent log
-  dbg("A", "app.js:bind", "dom ready check", {
-    hasFileInput: !!fileInput,
-    hasDropzone: !!dropzone,
-    hasBtnPick: !!btnPick,
-    accept: fileInput && fileInput.getAttribute("accept"),
-    inputClass: fileInput && fileInput.className,
-    ua: navigator.userAgent.slice(0, 140),
-    touch: "ontouchstart" in window,
-    w: window.innerWidth,
-    h: window.innerHeight,
-  });
-  // #endregion
   btnPick.addEventListener("click", (e) => {
     e.preventDefault();
-    // #region agent log
-    dbg("A", "app.js:btnPick", "btnPick click → fileInput.click", {});
-    // #endregion
     fileInput.value = "";
     fileInput.click();
   });
-  fileInput.addEventListener("click", () => {
-    // #region agent log
-    dbg("A", "app.js:fileInput", "fileInput click/tap", {});
-    // #endregion
-  });
-  function onPickedFile(inputEl, tag) {
+  function onPickedFile(inputEl) {
     const f = inputEl.files && inputEl.files[0];
-    // #region agent log
-    dbg("C", "app.js:change", tag + " change", {
-      hasFile: !!f,
-      name: f && f.name,
-      type: f && f.type,
-      size: f && f.size,
-      count: inputEl.files ? inputEl.files.length : 0,
-      isiOS: /iPhone|iPad|iPod/i.test(navigator.userAgent || ""),
-    });
-    // #endregion
     if (f) {
       loadFile(f);
       inputEl.value = "";
     }
   }
-  fileInput.addEventListener("change", () => onPickedFile(fileInput, "fileInput"));
+  fileInput.addEventListener("change", () => onPickedFile(fileInput));
   const cameraInput = $("cameraInput");
   if (cameraInput) {
-    cameraInput.addEventListener("change", () => onPickedFile(cameraInput, "cameraInput"));
+    cameraInput.addEventListener("change", () => onPickedFile(cameraInput));
   }
 
   ["dragenter", "dragover"].forEach((ev) => {
@@ -474,7 +299,6 @@
     stopCamera();
   });
 
-  // 字段变更即时刷新
   [
     "titleInput",
     "timeInput",
@@ -492,11 +316,10 @@
     $(id).addEventListener("change", refresh);
   });
 
-  // 默认填当前时间，地点给个示例可改
   fillNow();
   $("locInput").value = "宿州市埇桥区·夹沟农场";
 
-  // 启动即预加载高仿字体，减少首张预览闪回退字形
+  // 启动预加载字体（不阻塞界面）
   if (window.WM && window.WM.ensureFonts) {
     window.WM.ensureFonts();
   }
