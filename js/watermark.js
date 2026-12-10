@@ -273,9 +273,9 @@
         lines[i],
         left,
         y,
-        "rgba(255,255,255,0.98)",
-        "rgba(0,0,0,0.55)",
-        Math.max(2, 2.2 * s)
+        "rgba(255,255,255,0.90)",
+        "rgba(0,0,0,0.50)",
+        Math.max(2, 2.0 * s)
       );
       if (i < lines.length - 1) {
         y -= gapDateLoc;
