@@ -198,7 +198,8 @@
     const s = W / 1024;
     const left = 75 * s;
     const right = W - 65 * s;
-    const bottom = H - 100 * s;
+    // 整体下移：约红框高度的 1/4（底边距 100→75）
+    const bottom = H - 75 * s;
     const logicalW = 1024 * s;
 
     const gapCardToDate = 48 * s;
