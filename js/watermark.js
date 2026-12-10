@@ -246,8 +246,8 @@
       ctx.font = `500 ${Math.round(brandFont)}px ${FONT_CJK}`;
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      // 右下角标单独下移约 2/3 个身位（相对自身字高）
-      const brandY = Math.min(H - brandFont * 0.6, footMidY + brandFont * (2 / 3));
+      // 右下角标下移：2/3 + 再 1/2 个身位（相对自身字高）
+      const brandY = Math.min(H - brandFont * 0.6, footMidY + brandFont * (2 / 3 + 1 / 2));
       strokeText(
         ctx,
         opts.brand,
