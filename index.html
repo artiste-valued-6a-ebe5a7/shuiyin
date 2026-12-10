@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1a8fd4" />
+  <title>打卡记录水印相机</title>
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">证</span>
+      <div>
+        <h1>打卡记录水印</h1>
+        <p>选图 · 改时间地点 · 本地导出</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- 左侧：导入与字段 -->
+    <section class="panel">
+      <h2>导入照片</h2>
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp" hidden />
+        <strong>点击选择图片</strong>
+        <span>或拖拽到此处 · JPG / PNG / WebP</span>
+      </label>
+      <div class="row-btns">
+        <button type="button" class="btn ghost" id="btnCamera">现场拍摄</button>
+        <button type="button" class="btn ghost" id="btnClear" disabled>清除图片</button>
+      </div>
+
+      <h2>水印内容</h2>
+      <label class="field">
+        <span>标题</span>
+        <input id="titleInput" type="text" value="打卡记录" maxlength="12" />
+      </label>
+      <label class="field">
+        <span>时间</span>
+        <div class="inline">
+          <input id="timeInput" type="time" />
+          <button type="button" class="btn mini" id="btnNow">现在</button>
+        </div>
+      </label>
+      <label class="field">
+        <span>日期</span>
+        <input id="dateInput" type="date" />
+      </label>
+      <label class="field">
+        <span>地点</span>
+        <input id="locInput" type="text" placeholder="例如：宿州市埇桥区·夹沟农场" />
+      </label>
+      <label class="field">
+        <span>脚注文案</span>
+        <input id="footInput" type="text" value="水印相机已确保时间不可篡改" />
+      </label>
+      <label class="field">
+        <span>右下角标</span>
+        <input id="brandInput" type="text" value="水印相机" maxlength="12" />
+      </label>
+
+      <h2>显示开关</h2>
+      <div class="toggles">
+        <label><input type="checkbox" id="showCard" checked /> 打卡卡片</label>
+        <label><input type="checkbox" id="showDate" checked /> 日期</label>
+        <label><input type="checkbox" id="showLoc" checked /> 地点</label>
+        <label><input type="checkbox" id="showFoot" checked /> 验证脚注</label>
+        <label><input type="checkbox" id="showBrand" checked /> 右下角标</label>
+      </div>
+
+      <div class="export-bar">
+        <button type="button" class="btn primary" id="btnExport" disabled>导出带水印图片</button>
+        <p class="hint">全程本地处理，图片不会上传。</p>
+      </div>
+    </section>
+
+    <!-- 右侧：预览 -->
+    <section class="preview-panel">
+      <h2>实时预览</h2>
+      <div class="preview-frame" id="previewFrame">
+        <canvas id="previewCanvas"></canvas>
+        <div class="empty" id="emptyState">
+          <p>还没有图片</p>
+          <span>左侧选择图片或现场拍摄后，水印会自动叠加预览</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 隐藏相机流 -->
+  <video id="cameraVideo" playsinline muted hidden></video>
+
+  <script src="js/watermark.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
