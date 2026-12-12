@@ -90,8 +90,19 @@
     ctx.fillText(text, x, y);
   }
 
-  /** 画「证」圆形图标：外大圈 + 内小圈双环 + 白字 */
-  function drawZheng(ctx, cx, cy, size) {
+  /** 限制数值到区间 */
+  function clamp(n, lo, hi) {
+    return Math.min(hi, Math.max(lo, n));
+  }
+
+  /** 按明暗系数缩放 rgba 的 alpha（仅文字层用） */
+  function rgbaBright(r, g, b, a, bright) {
+    return `rgba(${r},${g},${b},${clamp(a * bright, 0, 1)})`;
+  }
+
+  /** 画「证」圆形图标：外大圈 + 内小圈双环 + 白字；bright 控制可见度 */
+  function drawZheng(ctx, cx, cy, size, bright) {
+    const b = bright == null ? 1 : bright;
     const rOuter = size / 2;
     const rInner = rOuter * 0.78;
     const stroke = Math.max(1.0, size * 0.065);
@@ -100,7 +111,7 @@
     ctx.shadowBlur = size * 0.1;
     ctx.shadowOffsetX = 0;
     ctx.shadowOffsetY = size * 0.03;
-    ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    ctx.strokeStyle = rgbaBright(255, 255, 255, 0.95, b);
     ctx.lineWidth = stroke;
     ctx.beginPath();
     ctx.arc(cx, cy, rOuter - stroke / 2, 0, Math.PI * 2);
@@ -109,7 +120,7 @@
     ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
     ctx.stroke();
     ctx.shadowBlur = size * 0.08;
-    ctx.fillStyle = "rgba(255,255,255,0.95)";
+    ctx.fillStyle = rgbaBright(255, 255, 255, 0.95, b);
     ctx.font = `600 ${Math.round(size * 0.48)}px ${FONT_CJK}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -181,11 +192,13 @@
 
   /**
    * 在 canvas 上绘制原图 + 水印
+   * 左侧（卡片/日期/地点/脚注）与右侧角标各自 scale / offset / brightness
    * @param {HTMLCanvasElement} canvas
    * @param {CanvasImageSource} image
    * @param {object} opts
    */
   function render(canvas, image, opts) {
+    opts = opts || {};
     const W = image.naturalWidth || image.width;
     const H = image.naturalHeight || image.height;
     canvas.width = W;
@@ -194,27 +207,51 @@
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(image, 0, 0, W, H);
 
-    // 边距/字号：对照红框模板（卡下文字与右下角标加大）
-    const s = W / 1024;
-    const left = 75 * s;
-    const right = W - 65 * s;
-    // 整体下移：约红框高度的 1/4（底边距 100→75）
-    const bottom = H - 75 * s;
-    const logicalW = 1024 * s;
+    // 兼容旧版整组字段：缺 left* 时回退到 scale / offset* / brightness
+    const legacyScale = Number(opts.scale) || 1;
+    const legacyBright = Number(opts.brightness) || 1;
+    const legacyOx = Number(opts.offsetX) || 0;
+    const legacyOy = Number(opts.offsetY) || 0;
 
-    const gapCardToDate = 24 * s; // 卡到日期间距减半
-    const gapDateLoc = 12 * s;
-    const gapLocToFoot = 18 * s;
-    const footFont = 18 * s;
-    const dateFont = 30 * s;
-    const brandFont = 24 * s;
+    const leftScale = clamp(Number(opts.leftScale) || legacyScale, 0.7, 1.5);
+    const leftBright = clamp(Number(opts.leftBrightness) || legacyBright, 0.45, 1);
+    const leftOffX = clamp(
+      opts.leftOffsetX != null ? Number(opts.leftOffsetX) : legacyOx,
+      -120,
+      120
+    );
+    const leftOffY = clamp(
+      opts.leftOffsetY != null ? Number(opts.leftOffsetY) : legacyOy,
+      -120,
+      120
+    );
+
+    const rightScale = clamp(Number(opts.rightScale) || 1, 0.7, 1.5);
+    const rightBright = clamp(Number(opts.rightBrightness) || 1, 0.45, 1);
+    const rightOffX = clamp(Number(opts.rightOffsetX) || 0, -120, 120);
+    const rightOffY = clamp(Number(opts.rightOffsetY) || 0, -120, 120);
+
+    const s = W / 1024;
+    // 左侧锚点与字号
+    const left = 75 * s + leftOffX * s;
+    const bottom = H - 75 * s + leftOffY * s;
+    const logicalW = 1024 * s * leftScale;
+    const gapCardToDate = 24 * s * leftScale;
+    const gapDateLoc = 12 * s * leftScale;
+    const gapLocToFoot = 18 * s * leftScale;
+    const footFont = 18 * s * leftScale;
+    const dateFont = 30 * s * leftScale;
+
+    // 右侧角标独立锚点（不跟左侧脚注 Y）
+    const right = W - 65 * s + rightOffX * s;
+    const brandFont = 24 * s * rightScale;
+    const brandBaseY = H - 75 * s + rightOffY * s;
 
     const title = opts.title || "打卡记录";
     const timeText = opts.timeText || "12:00";
     const cardH = measureCardH(logicalW);
 
     let y = bottom;
-    let footMidY = bottom;
 
     if (opts.showFoot !== false && opts.footer) {
       const fontPx = Math.round(footFont);
@@ -225,37 +262,37 @@
       const textH =
         (metrics.actualBoundingBoxAscent || fontPx * 0.8) +
         (metrics.actualBoundingBoxDescent || fontPx * 0.2);
-      const icon = Math.max(textH * 1.1, 18 * s);
+      const icon = Math.max(textH * 1.1, 18 * s * leftScale);
       const rowH = Math.max(icon, textH);
       y -= rowH;
-      footMidY = y + rowH / 2;
-      drawZheng(ctx, left + icon / 2, footMidY, icon);
+      const footMidY = y + rowH / 2;
+      drawZheng(ctx, left + icon / 2, footMidY, icon, leftBright);
       strokeText(
         ctx,
         opts.footer,
-        left + icon + 8 * s,
+        left + icon + 8 * s * leftScale,
         footMidY,
-        "rgba(255,255,255,0.82)",
-        "rgba(0,0,0,0.45)",
-        Math.max(1, 1.4 * s)
+        rgbaBright(255, 255, 255, 0.82, leftBright),
+        rgbaBright(0, 0, 0, 0.45, leftBright),
+        Math.max(1, 1.4 * s * leftScale)
       );
       y -= gapLocToFoot;
     }
 
+    // 右侧角标：相对自身底边基准，略下移半个字高
     if (opts.showBrand !== false && opts.brand) {
       ctx.font = `500 ${Math.round(brandFont)}px ${FONT_CJK}`;
       ctx.textAlign = "right";
       ctx.textBaseline = "middle";
-      // 右下角标下移：2/3 + 再 1/2 个身位（相对自身字高）
-      const brandY = Math.min(H - brandFont * 0.6, footMidY + brandFont * (2 / 3 + 1 / 2));
+      const brandY = Math.min(H - brandFont * 0.6, brandBaseY + brandFont * 0.35);
       strokeText(
         ctx,
         opts.brand,
         right,
         brandY,
-        "rgba(255,255,255,0.72)",
-        "rgba(0,0,0,0.35)",
-        Math.max(1, 1.5 * s)
+        rgbaBright(255, 255, 255, 0.72, rightBright),
+        rgbaBright(0, 0, 0, 0.35, rightBright),
+        Math.max(1, 1.5 * s * rightScale)
       );
     }
 
@@ -273,15 +310,16 @@
         lines[i],
         left,
         y,
-        "rgba(255,255,255,0.90)",
-        "rgba(0,0,0,0.50)",
-        Math.max(2, 2.0 * s)
+        rgbaBright(255, 255, 255, 0.9, leftBright),
+        rgbaBright(0, 0, 0, 0.5, leftBright),
+        Math.max(2, 2.0 * s * leftScale)
       );
       if (i < lines.length - 1) {
         y -= gapDateLoc;
       }
     }
 
+    // 卡片保持不透明，只随左侧 scale / 偏移
     if (opts.showCard !== false) {
       y -= gapCardToDate + cardH;
       drawCard(ctx, left, y, logicalW, title, timeText);
